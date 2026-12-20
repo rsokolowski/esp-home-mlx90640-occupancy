@@ -44,15 +44,17 @@ int MLX90640_I2CRead(uint8_t _deviceAddress, unsigned int startAddress, unsigned
     wire->write(startAddress & 0xFF); //LSB
     if (wire->endTransmission(false) != 0) //Do not release bus
     {
-      //Serial.println("No ack read");
-      return (0); //Sensor did not ACK
+      //Sensor did not ACK. Report it, so callers don't process stale data.
+      return (-1);
     }
 
     uint16_t numberOfBytesToRead = bytesRemaining;
     if (numberOfBytesToRead > I2C_BUFFER_LENGTH) numberOfBytesToRead = I2C_BUFFER_LENGTH;
 
-    wire->requestFrom((int)_deviceAddress,(int) numberOfBytesToRead);
-    if (wire->available())
+    if (wire->requestFrom((int)_deviceAddress,(int) numberOfBytesToRead) != numberOfBytesToRead)
+    {
+      return (-1); //Short read
+    }
     {
       for (uint16_t x = 0 ; x < numberOfBytesToRead / 2; x++)
       {
@@ -96,7 +98,10 @@ int MLX90640_I2CWrite(uint8_t _deviceAddress, unsigned int writeAddress, uint16_
   }
 
   uint16_t dataCheck;
-  MLX90640_I2CRead(_deviceAddress, writeAddress, 1, &dataCheck);
+  if (MLX90640_I2CRead(_deviceAddress, writeAddress, 1, &dataCheck) != 0)
+  {
+    return (-1);
+  }
   if (dataCheck != data)
   {
     //Serial.println("The write request didn't stick");
