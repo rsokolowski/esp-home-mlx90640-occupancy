@@ -52,7 +52,7 @@ mlx90640:
   human_temp_diff_min: 1.0  # Minimum average temperature difference for a human
   human_temp_diff_max: 15.0  # Maximum average temperature difference for a human
   calibration_frames: 5    # Number of frames to use for calibration
-  exit_debounce_frames: 3   # Number of consecutive empty frames required to transition to unoccupied state
+  exit_debounce_frames: 8   # Consecutive empty frames before unoccupied (~4 frames/s at refresh_rate 4: ~2 s)
   blob_proximity_threshold: 1  # Pixels of proximity to exclude from background updates (higher = larger exclusion zone)
   
   
@@ -61,10 +61,20 @@ mlx90640:
     name: occupancy
 
   enable_monitoring: true  # Controls whether monitoring sensors are exposed
+  # Monitoring sensors update ~4 times a second. Publish only the 10 s peak so
+  # the Home Assistant recorder isn't flooded.
   blob_size:
     name: blob_size
+    filters:
+      - max:
+          window_size: 40
+          send_every: 40
   temp_diff:
     name: blob_temp_diff
+    filters:
+      - max:
+          window_size: 40
+          send_every: 40
   # Blob details text sensor (updated when occupancy changes from no to yes)
   blob_details:
     name: blob_details
@@ -73,9 +83,13 @@ mlx90640:
   non_occupied_blob_details:
     name: non_occupied_blob_details
     icon: "mdi:motion-sensor-off"
-  # Main loop performance monitoring
+  # Per-frame processing time (sensor read + computation, in the acquisition task)
   loop_duration:
     name: loop_duration
+    filters:
+      - max:
+          window_size: 40
+          send_every: 40
 
 
 # Standalone calibration button with automation

@@ -70,7 +70,7 @@ mlx90640:
   human_temp_diff_min: 1.0  # Minimum average temperature difference for a human
   human_temp_diff_max: 15.0  # Maximum average temperature difference for a human
   calibration_frames: 5     # Number of frames to use for calibration
-  exit_debounce_frames: 3   # Number of consecutive empty frames for unoccupied state
+  exit_debounce_frames: 8   # Consecutive empty frames for unoccupied state (~2 s at 8Hz)
   blob_proximity_threshold: 1  # Pixels of proximity to exclude from background updates
   
   # Occupancy binary sensor
@@ -79,15 +79,29 @@ mlx90640:
 
   # Optional monitoring sensors
   enable_monitoring: true
+  # These update ~4 times a second; publish only the 10 s peak to keep the
+  # Home Assistant recorder small.
   blob_size:
     name: blob_size
+    filters:
+      - max:
+          window_size: 40
+          send_every: 40
   temp_diff:
     name: blob_temp_diff
+    filters:
+      - max:
+          window_size: 40
+          send_every: 40
   blob_details:
     name: blob_details
     icon: "mdi:motion-sensor"
   loop_duration:
     name: loop_duration
+    filters:
+      - max:
+          window_size: 40
+          send_every: 40
 
 # Optional calibration button
 button:
@@ -104,7 +118,7 @@ button:
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `update_interval` | How often to poll the sensor | 0.3s |
+| `update_interval` | How often to check that frames are still arriving. Frames themselves are paced by `refresh_rate` | 60s |
 | `sda` | I2C SDA pin | - |
 | `scl` | I2C SCL pin | - |
 | `frequency` | I2C clock frequency | 400000 |
@@ -116,7 +130,7 @@ button:
 | `human_temp_diff_min` | Minimum temp difference for humans (°C) | 2.0 |
 | `human_temp_diff_max` | Maximum temp difference for humans (°C) | 5.0 |
 | `calibration_frames` | Number of frames used for calibration | 10 |
-| `exit_debounce_frames` | Frames needed to transition to unoccupied | 5 |
+| `exit_debounce_frames` | Consecutive empty frames needed to transition to unoccupied (one frame = two sub-pages, so ~4 frames/s at 8Hz) | 5 |
 | `blob_proximity_threshold` | Proximity threshold for blob detection | 1 |
 | `enable_monitoring` | Enable monitoring sensors | true |
 
@@ -126,7 +140,12 @@ button:
 2. **Motion Detection**: New frames are compared to the background model to detect thermal anomalies.
 3. **Blob Analysis**: Connected components analysis identifies blobs of significant temperature difference.
 4. **Human Classification**: Blobs are classified as human based on size and temperature characteristics.
-5. **State Management**: Debounce logic prevents rapid state changes from false detections.
+5. **State Management**: Entry is immediate; exit needs `exit_debounce_frames` consecutive empty frames.
+6. **Background Adaptation**: The background slowly follows room temperature. While the room is occupied, every pixel that was part of the person within the last 60 s is kept out of that update, including during the exit debounce, so a person who sits still or shifts is not learned into the background. The rest of the frame keeps adapting.
+
+### Threading
+
+Reading a frame (two sub-pages over I2C) and computing temperatures takes about 250 ms. This runs in a separate FreeRTOS task, so the ESPHome main loop (WiFi, API, other components) is never blocked. Results are handed to the main loop through a queue and published from there.
 
 ### Detection Algorithms
 
@@ -140,14 +159,15 @@ More advanced K-Nearest Neighbors approach that maintains a history of temperatu
 
 - **False Positives**: Adjust `temp_diff_threshold` and `blob_size_threshold` higher
 - **False Negatives**: Lower thresholds or increase `human_temp_diff_max`
-- **Slow Response**: Decrease `exit_debounce_frames` and ensure `update_interval` isn't too long
-- **High CPU Usage**: Increase `update_interval` or reduce `refresh_rate`
+- **Light turns off while someone is still there**: Increase `exit_debounce_frames`
+- **Slow Response**: Decrease `exit_debounce_frames`
+- **High CPU Usage**: Reduce `refresh_rate`
 
 ## Performance Considerations
 
 - The MLX90640 sensor and occupancy detection algorithms are computationally intensive
 - Recommended to use ESP32 (not ESP8266) for adequate performance
-- Monitoring the `loop_duration` sensor can help diagnose performance issues
+- The `loop_duration` sensor reports per-frame processing time (reading + computing, excluding the wait for the sensor)
 
 ## License
 
