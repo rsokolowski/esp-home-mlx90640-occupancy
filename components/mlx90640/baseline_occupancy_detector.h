@@ -38,7 +38,21 @@ private:
     
     // Blob proximity for background update
     int blobProximityThreshold = 1;
-    
+
+    // Pixel memory for the current occupancy period. While the room is occupied,
+    // any pixel that was part of the (proximity-expanded) person blob within the
+    // last OCCUPIED_PIXEL_MEMORY_MS is kept out of the background update, including
+    // during the exit-debounce frames when no blob is detected. This stops a person
+    // who shifts, or briefly drops below the blob threshold, from being learned into
+    // the background. The rest of the frame keeps adapting, so slow room-temperature
+    // drift is still tracked during long visits.
+    static constexpr unsigned long OCCUPIED_PIXEL_MEMORY_MS = 60000;
+    bool pixelSeenInBlob[PIXEL_COUNT] = {false};
+    unsigned long pixelLastBlobTime[PIXEL_COUNT] = {0};
+    void rememberBlobPixels(const bool* blobMask, unsigned long now);
+    void buildOccupiedExclusionMask(bool* excludeMask, unsigned long now) const;
+    void forgetBlobPixels();
+
     // Connected component analysis helpers
     void floodFill(const bool* binaryImage, bool* visited, int x, int y, int& blobSize, float& tempDiffSum, const float* tempDiffs, bool* blobMask);
     void expandBlobProximity(bool* blobMask, int proximityThreshold);

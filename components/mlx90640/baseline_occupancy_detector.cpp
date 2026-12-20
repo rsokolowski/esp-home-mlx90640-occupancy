@@ -29,6 +29,12 @@ void BaselineOccupancyDetector::calibrateBackground(const float* thermalFrame, i
         backgroundModel[i] = thermalFrame[i];
     }
     
+    // A fresh background starts a fresh (unoccupied) state; the camera publishes
+    // "not occupied" when calibration completes.
+    isCurrentlyOccupied = false;
+    noOccupancyFrameCounter = 0;
+    forgetBlobPixels();
+
     // Mark as initialized after the first frame
     isBackgroundInitialized = true;
     lastBackgroundUpdateTime = millis();
@@ -65,10 +71,10 @@ void BaselineOccupancyDetector::updateBackgroundWithMask(const float* thermalFra
         }
     }
     
-    // If no pixels are excluded (or mask is null) and we've previously detected occupancy,
-    // be more conservative with background updates to avoid incorporating human presence
-    const float effective_alpha = ((excludedPixels == 0) && isCurrentlyOccupied) ? 0.01f : alpha;
-    
+    // While occupied the caller always passes a mask covering every pixel the person
+    // touched recently, so the normal rate is safe for the remaining pixels.
+    const float effective_alpha = alpha;
+
     // Update the background model
     for (int i = 0; i < PIXEL_COUNT; i++) {
         // Update pixel if it's not excluded or if we're doing a full update
@@ -344,21 +350,51 @@ OccupancyDetectionStatus BaselineOccupancyDetector::detectOccupancy(const float*
     }
     
     status.isOccupied = isCurrentlyOccupied;
-    
-    // Only use blob mask for background update if blob indicates occupancy
+
+    const unsigned long now = millis();
+
+    // Only trust the blob mask when the blob indicates a person; otherwise it is
+    // likely an artifact.
     if (blobIndicatesOccupancy) {
-        // First expand the blob mask to include proximate pixels
+        // Expand the blob mask to include proximate pixels and remember them
         expandBlobProximity(status.blobMask, blobProximityThreshold);
-        
-        // Update background for pixels not in the expanded blob mask
-        updateBackgroundWithMask(thermalFrame, status.blobMask);
+        rememberBlobPixels(status.blobMask, now);
+    }
+
+    if (isCurrentlyOccupied) {
+        // Occupied (including the exit-debounce window with no blob in this frame):
+        // keep every recently-seen person pixel out of the background.
+        bool excludeMask[PIXEL_COUNT];
+        buildOccupiedExclusionMask(excludeMask, now);
+        updateBackgroundWithMask(thermalFrame, excludeMask);
     } else {
-        // No occupancy indication - update the entire background
-        ESP_LOGD(TAG, "No occupancy indication - updating entire background");
+        // Unoccupied - forget the previous visit and update the entire background
+        forgetBlobPixels();
+        ESP_LOGD(TAG, "No occupancy - updating entire background");
         updateBackgroundWithMask(thermalFrame, nullptr);
     }
-    
+
     return status;
+}
+
+void BaselineOccupancyDetector::rememberBlobPixels(const bool* blobMask, unsigned long now) {
+    for (int i = 0; i < PIXEL_COUNT; i++) {
+        if (blobMask[i]) {
+            pixelSeenInBlob[i] = true;
+            pixelLastBlobTime[i] = now;
+        }
+    }
+}
+
+void BaselineOccupancyDetector::buildOccupiedExclusionMask(bool* excludeMask, unsigned long now) const {
+    for (int i = 0; i < PIXEL_COUNT; i++) {
+        // Unsigned subtraction is safe across millis() wrap-around
+        excludeMask[i] = pixelSeenInBlob[i] && (now - pixelLastBlobTime[i] < OCCUPIED_PIXEL_MEMORY_MS);
+    }
+}
+
+void BaselineOccupancyDetector::forgetBlobPixels() {
+    memset(pixelSeenInBlob, 0, sizeof(pixelSeenInBlob));
 }
 
 } // namespace mlx90640_app
