@@ -53,6 +53,10 @@ private:
     void buildOccupiedExclusionMask(bool* excludeMask, unsigned long now) const;
     void forgetBlobPixels();
 
+    // Smooth the difference image before thresholding (reduces per-pixel noise)
+    bool spatialSmoothing = true;
+    void smoothDifferences(float* diffs) const;
+
     // Connected component analysis helpers
     void floodFill(const bool* binaryImage, bool* visited, int x, int y, int& blobSize, float& tempDiffSum, const float* tempDiffs, bool* blobMask);
     void expandBlobProximity(bool* blobMask, int proximityThreshold);
@@ -90,6 +94,7 @@ public:
     float getTempDiffThreshold() const { return this->tempDiffThreshold; }
     
     void setBlobProximityThreshold(int threshold) { this->blobProximityThreshold = threshold; }
+    void setSpatialSmoothing(bool enable) { this->spatialSmoothing = enable; }
     int getBlobProximityThreshold() const { return this->blobProximityThreshold; }
 };
 

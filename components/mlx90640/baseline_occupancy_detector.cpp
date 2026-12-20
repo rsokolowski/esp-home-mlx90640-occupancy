@@ -113,9 +113,12 @@ void BaselineOccupancyDetector::floodFill(const bool* binaryImage, bool* visited
         blobMask[y * COLS + x] = true;
     }
     
-    // 4-connected neighbors: up, right, down, left
-    const int dx[] = {0, 1, 0, -1};
-    const int dy[] = {-1, 0, 1, 0};
+    // 8-connected neighbors (including diagonals). The sensor reads in a chess
+    // pattern, so a moving edge often appears in only one sub-page: a checkerboard
+    // whose pixels touch only diagonally. With 4-connectivity such a person broke
+    // into single-pixel blobs.
+    const int dx[] = {-1, 0, 1, -1, 1, -1, 0, 1};
+    const int dy[] = {-1, -1, -1, 0, 0, 1, 1, 1};
     
     while (!queue.empty()) {
         std::pair<int, int> curr = queue.front();
@@ -123,8 +126,8 @@ void BaselineOccupancyDetector::floodFill(const bool* binaryImage, bool* visited
         int curr_y = curr.second;
         queue.pop();
         
-        // Check all 4 adjacent pixels
-        for (int i = 0; i < 4; i++) {
+        // Check all 8 adjacent pixels
+        for (int i = 0; i < 8; i++) {
             int nx = curr_x + dx[i];
             int ny = curr_y + dy[i];
             
@@ -302,8 +305,13 @@ OccupancyDetectionStatus BaselineOccupancyDetector::detectOccupancy(const float*
     for (int i = 0; i < PIXEL_COUNT; i++) {
         // Calculate temperature difference
         tempDiffs[i] = thermalFrame[i] - backgroundModel[i];
-        
-        // Apply threshold to create binary image (using abs)
+    }
+
+    if (spatialSmoothing) {
+        smoothDifferences(tempDiffs);
+    }
+
+    for (int i = 0; i < PIXEL_COUNT; i++) {
         // Only mark pixels with positive difference (warmer than background) as potential human presence
         binaryImage[i] = (tempDiffs[i] >= tempDiffThreshold);
     }
@@ -375,6 +383,32 @@ OccupancyDetectionStatus BaselineOccupancyDetector::detectOccupancy(const float*
     }
 
     return status;
+}
+
+// 3x3 smoothing with a 1-2-1 kernel (weights 4 centre, 2 edge, 1 corner; renormalised
+// at the frame border). Single-pixel noise drops to ~38%, while a region several
+// pixels wide keeps its full difference.
+void BaselineOccupancyDetector::smoothDifferences(float* diffs) const {
+    float source[PIXEL_COUNT];
+    memcpy(source, diffs, sizeof(source));
+    for (int y = 0; y < ROWS; y++) {
+        for (int x = 0; x < COLS; x++) {
+            float sum = 0.0f;
+            float weightSum = 0.0f;
+            for (int dy = -1; dy <= 1; dy++) {
+                int ny = y + dy;
+                if (ny < 0 || ny >= ROWS) continue;
+                for (int dx = -1; dx <= 1; dx++) {
+                    int nx = x + dx;
+                    if (nx < 0 || nx >= COLS) continue;
+                    float w = (dx == 0 ? 2.0f : 1.0f) * (dy == 0 ? 2.0f : 1.0f);
+                    sum += w * source[ny * COLS + nx];
+                    weightSum += w;
+                }
+            }
+            diffs[y * COLS + x] = sum / weightSum;
+        }
+    }
 }
 
 void BaselineOccupancyDetector::rememberBlobPixels(const bool* blobMask, unsigned long now) {

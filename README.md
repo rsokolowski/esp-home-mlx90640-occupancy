@@ -72,6 +72,8 @@ mlx90640:
   calibration_frames: 5     # Number of frames to use for calibration
   exit_debounce_frames: 8   # Consecutive empty frames for unoccupied state (~2 s at 8Hz)
   blob_proximity_threshold: 1  # Pixels of proximity to exclude from background updates
+  spatial_smoothing: true   # Smooth the difference image before thresholding
+  max_occupied_time: 60min  # Recalibrate after this long continuously occupied
   
   # Occupancy binary sensor
   occupancy:
@@ -129,16 +131,18 @@ button:
 | `blob_size_threshold` | Size threshold for blobs (pixels) | 50 |
 | `human_temp_diff_min` | Minimum temp difference for humans (°C) | 2.0 |
 | `human_temp_diff_max` | Maximum temp difference for humans (°C) | 5.0 |
-| `calibration_frames` | Number of frames used for calibration | 10 |
+| `calibration_frames` | Number of frames averaged into the initial background | 10 |
 | `exit_debounce_frames` | Consecutive empty frames needed to transition to unoccupied (one frame = two sub-pages, so ~4 frames/s at 8Hz) | 5 |
 | `blob_proximity_threshold` | Proximity threshold for blob detection | 1 |
+| `spatial_smoothing` | Smooth the difference image (3x3, 1-2-1 kernel) before thresholding. Reduces per-pixel noise (baseline algorithm only) | true |
+| `max_occupied_time` | Failsafe: recalibrate the background after this long continuously occupied, so a static warm object or a person present at calibration can't hold occupancy forever. `0s` disables | 0s |
 | `enable_monitoring` | Enable monitoring sensors | true |
 
 ## How It Works
 
 1. **Background Calibration**: On startup, the system captures several frames to build a thermal background model.
 2. **Motion Detection**: New frames are compared to the background model to detect thermal anomalies.
-3. **Blob Analysis**: Connected components analysis identifies blobs of significant temperature difference.
+3. **Blob Analysis**: The difference image is smoothed, thresholded, and 8-connected components are found (8-connectivity matters: the sensor reads in a chess pattern, so moving edges appear as a checkerboard whose pixels only touch diagonally).
 4. **Human Classification**: Blobs are classified as human based on size and temperature characteristics.
 5. **State Management**: Entry is immediate; exit needs `exit_debounce_frames` consecutive empty frames.
 6. **Background Adaptation**: The background slowly follows room temperature. While the room is occupied, every pixel that was part of the person within the last 60 s is kept out of that update, including during the exit debounce, so a person who sits still or shifts is not learned into the background. The rest of the frame keeps adapting.

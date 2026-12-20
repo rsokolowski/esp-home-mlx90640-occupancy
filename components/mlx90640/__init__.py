@@ -47,6 +47,8 @@ CONF_TEMP_DIFF = "temp_diff"
 CONF_BLOB_DETAILS = "blob_details"
 CONF_NON_OCCUPIED_BLOB_DETAILS = "non_occupied_blob_details"
 CONF_ALGORITHM_TYPE = "algorithm_type"
+CONF_SPATIAL_SMOOTHING = "spatial_smoothing"
+CONF_MAX_OCCUPIED_TIME = "max_occupied_time"
 # CONF_CALIBRATION_BUTTON = "calibration" - Removed, now using standalone button
 
 
@@ -77,6 +79,9 @@ CONFIG_SCHEMA = (
         # Removed CONF_CALIBRATE_ON_BOOT as calibration starts automatically
         cv.Optional(CONF_CALIBRATION_FRAMES, default=10): cv.int_,
         cv.Optional(CONF_ALGORITHM_TYPE, default="baseline"): cv.one_of("baseline", "knn", lower=True),
+        cv.Optional(CONF_SPATIAL_SMOOTHING, default=True): cv.boolean,
+        # Recalibrate after this long continuously occupied (0s = never)
+        cv.Optional(CONF_MAX_OCCUPIED_TIME, default="0s"): cv.positive_time_period_milliseconds,
         cv.Optional(CONF_OCCUPANCY): binary_sensor.binary_sensor_schema(
                     device_class=DEVICE_CLASS_OCCUPANCY,
                 ),
@@ -159,6 +164,8 @@ async def to_code(config):
     # Removed calibrate_on_boot as calibration starts automatically
     cg.add(var.set_calibration_frames(config[CONF_CALIBRATION_FRAMES]))
     cg.add(var.set_algorithm_type(config[CONF_ALGORITHM_TYPE]))
+    cg.add(var.set_spatial_smoothing(config[CONF_SPATIAL_SMOOTHING]))
+    cg.add(var.set_max_occupied_time(config[CONF_MAX_OCCUPIED_TIME].total_milliseconds))
     
     if CONF_OCCUPANCY in config:
         conf = config[CONF_OCCUPANCY]

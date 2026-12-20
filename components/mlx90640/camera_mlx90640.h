@@ -64,6 +64,8 @@ namespace esphome {
                 int exit_debounce_frames_ = 5;
                 int blob_proximity_threshold_ = 1;
                 int calibration_frames_ = 10;
+                bool spatial_smoothing_ = true;
+                uint32_t max_occupied_time_ms_ = 0;   // 0 = never force a recalibration
 
                 // Algorithm selection
                 std::string algorithm_type_ = "baseline";
@@ -87,6 +89,7 @@ namespace esphome {
                 bool sensor_ready_ = false;
                 std::atomic<bool> is_calibrating_{false};
                 int current_calibration_frame_ = 0;
+                uint32_t occupied_since_ms_ = 0;
 
                 static void acquisition_task_(void *arg);
                 void run_acquisition_();
@@ -132,6 +135,8 @@ namespace esphome {
                void set_blob_proximity_threshold(int threshold){this->blob_proximity_threshold_ = threshold;}
                // Calibration starts automatically when needed
                void set_calibration_frames(int frames){this->calibration_frames_ = frames;}
+               void set_spatial_smoothing(bool enable){this->spatial_smoothing_ = enable;}
+               void set_max_occupied_time(uint32_t ms){this->max_occupied_time_ms_ = ms;}
                // Algorithm selection
                void set_algorithm_type(const std::string &type){this->algorithm_type_ = type;}
 

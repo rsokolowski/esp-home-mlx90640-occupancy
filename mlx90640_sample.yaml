@@ -54,6 +54,8 @@ mlx90640:
   calibration_frames: 5    # Number of frames to use for calibration
   exit_debounce_frames: 8   # Consecutive empty frames before unoccupied (~4 frames/s at refresh_rate 4: ~2 s)
   blob_proximity_threshold: 1  # Pixels of proximity to exclude from background updates (higher = larger exclusion zone)
+  spatial_smoothing: true   # 3x3 smoothing of the difference image before thresholding
+  max_occupied_time: 60min  # Failsafe: recalibrate after this long continuously occupied (stuck ghost/warm object)
   
   
   # Occupancy binary sensor

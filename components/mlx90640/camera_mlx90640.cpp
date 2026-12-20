@@ -11,6 +11,7 @@ uint8_t MLX90640_address = 0x33;  // Default 7-bit unshifted address of the MLX9
 
 // Only touched by the acquisition task (and by setup() before the task starts).
 float pixels[COLS * ROWS];
+float calibrationSum[COLS * ROWS];
 paramsMLX90640 mlx90640;
 
 static const char * TAG = "MLX90640" ;
@@ -82,6 +83,7 @@ void MLX90640::setup(){
                 if (baseline_detector) {
                     baseline_detector->setTempDiffThreshold(temp_diff_threshold_);
                     baseline_detector->setBlobProximityThreshold(blob_proximity_threshold_);
+                    baseline_detector->setSpatialSmoothing(spatial_smoothing_);
                 }
             } else if (detector_type == OccupancyDetectorType::KNN) {
                 KnnOccupancyDetector* knn_detector = static_cast<KnnOccupancyDetector*>(occupancy_detector_.get());
@@ -96,6 +98,11 @@ void MLX90640::setup(){
 
             ESP_LOGI(TAG, "Exit debounce frames: %d", exit_debounce_frames_);
             ESP_LOGI(TAG, "Blob proximity threshold: %d pixels", blob_proximity_threshold_);
+            ESP_LOGI(TAG, "Spatial smoothing: %s", spatial_smoothing_ ? "on" : "off");
+            if (max_occupied_time_ms_ > 0) {
+                ESP_LOGI(TAG, "Recalibrate after %u s of continuous occupancy",
+                         (unsigned) (max_occupied_time_ms_ / 1000));
+            }
             ESP_LOGI(TAG, "Calibration will start after first valid readings");
         }
 
@@ -273,17 +280,21 @@ void MLX90640::process_frame_(FrameResult &result) {
     }
 
     if (is_calibrating_) {
-        // Calibration mode - keep collecting frames for the background model
+        // Calibration mode - average calibration_frames frames into the background model
         ESP_LOGD(TAG, "Calibration: collecting frame %d of %d",
                  current_calibration_frame_ + 1, calibration_frames_);
-        if (current_calibration_frame_ == 0) {
-            // First frame, initialize the background model
-            occupancy_detector_->calibrateBackground(pixels);
+        for (int i = 0; i < COLS * ROWS; i++) {
+            calibrationSum[i] = (current_calibration_frame_ == 0) ? pixels[i] : calibrationSum[i] + pixels[i];
         }
         current_calibration_frame_++;
         if (current_calibration_frame_ >= calibration_frames_) {
-            ESP_LOGI(TAG, "Background calibration complete");
+            for (int i = 0; i < COLS * ROWS; i++) {
+                calibrationSum[i] /= current_calibration_frame_;
+            }
+            occupancy_detector_->calibrateBackground(calibrationSum);
+            ESP_LOGI(TAG, "Background calibration complete (%d frames averaged)", current_calibration_frame_);
             is_calibrating_ = false;
+            occupied_since_ms_ = 0;
             result.calibration_complete = true;
         }
         return;
@@ -299,6 +310,25 @@ void MLX90640::process_frame_(FrameResult &result) {
 
     OccupancyDetectionStatus status = occupancy_detector_->detectOccupancy(pixels);
     result.detected = true;
+
+    // Failsafe: a static warm object, or a person who was in the room when the
+    // background was calibrated, never gets learned into the background and would
+    // hold "occupied" forever. Recalibrate after max_occupied_time of continuous
+    // occupancy.
+    if (status.isOccupied) {
+        uint32_t now = millis();
+        if (occupied_since_ms_ == 0) {
+            occupied_since_ms_ = now;
+        } else if (max_occupied_time_ms_ > 0 && now - occupied_since_ms_ > max_occupied_time_ms_) {
+            ESP_LOGW(TAG, "Occupied continuously for %u s - recalibrating background",
+                     (unsigned) ((now - occupied_since_ms_) / 1000));
+            is_calibrating_ = true;
+            current_calibration_frame_ = 0;
+            occupied_since_ms_ = 0;
+        }
+    } else {
+        occupied_since_ms_ = 0;
+    }
     result.is_occupied = status.isOccupied;
     result.blob_size = status.blobSize;
     result.temp_diff = status.averageTemperatureDifference;
