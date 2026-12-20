@@ -25,11 +25,9 @@ light:
     num_leds: 1
     name: "Onboard LED"
 
-i2c:
-  - id: bus_i2c
-    sda: GPIO06
-    scl: GPIO10
-    scan: true
+# Do NOT add an `i2c:` block for the sensor's pins: the component drives the bus
+# itself via Wire, and ESPHome's i2c component (ESP-IDF driver on ESP32 since
+# ESPHome 2025.x) would claim the port, leaving "The sensor is not connected".
 
 # Needed for includes in the mlx90640 component.
 text_sensor:

@@ -161,6 +161,7 @@ More advanced K-Nearest Neighbors approach that maintains a history of temperatu
 
 ## Troubleshooting
 
+- **"The sensor is not connected" in the log**: remove any `i2c:` block that uses the sensor's SDA/SCL pins. The component talks to the sensor through Arduino `Wire` itself; on ESP32, ESPHome's own `i2c:` component now uses the ESP-IDF driver and claims the port first.
 - **False Positives**: Adjust `temp_diff_threshold` and `blob_size_threshold` higher
 - **False Negatives**: Lower thresholds or increase `human_temp_diff_max`
 - **Light turns off while someone is still there**: Increase `exit_debounce_frames`
