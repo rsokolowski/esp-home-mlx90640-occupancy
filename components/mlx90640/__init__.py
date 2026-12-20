@@ -150,16 +150,16 @@ async def to_code(config):
         cg.add(var.set_loop_duration_sensor(sens))
         
     # Occupancy detection configuration
-        cg.add(var.set_temp_diff_threshold(config[CONF_TEMP_DIFF_THRESHOLD]))
-        cg.add(var.set_blob_size_threshold(config[CONF_BLOB_SIZE_THRESHOLD]))
-        cg.add(var.set_human_temp_diff_min(config[CONF_HUMAN_TEMP_DIFF_MIN]))
-        cg.add(var.set_human_temp_diff_max(config[CONF_HUMAN_TEMP_DIFF_MAX]))
-        cg.add(var.set_exit_debounce_frames(config[CONF_EXIT_DEBOUNCE_FRAMES]))
-        cg.add(var.set_blob_proximity_threshold(config[CONF_BLOB_PROXIMITY_THRESHOLD]))
-        # Removed calibrate_on_boot as calibration starts automatically
-        cg.add(var.set_calibration_frames(config[CONF_CALIBRATION_FRAMES]))
-        cg.add(var.set_algorithm_type(config[CONF_ALGORITHM_TYPE]))
-        
+    cg.add(var.set_temp_diff_threshold(config[CONF_TEMP_DIFF_THRESHOLD]))
+    cg.add(var.set_blob_size_threshold(config[CONF_BLOB_SIZE_THRESHOLD]))
+    cg.add(var.set_human_temp_diff_min(config[CONF_HUMAN_TEMP_DIFF_MIN]))
+    cg.add(var.set_human_temp_diff_max(config[CONF_HUMAN_TEMP_DIFF_MAX]))
+    cg.add(var.set_exit_debounce_frames(config[CONF_EXIT_DEBOUNCE_FRAMES]))
+    cg.add(var.set_blob_proximity_threshold(config[CONF_BLOB_PROXIMITY_THRESHOLD]))
+    # Removed calibrate_on_boot as calibration starts automatically
+    cg.add(var.set_calibration_frames(config[CONF_CALIBRATION_FRAMES]))
+    cg.add(var.set_algorithm_type(config[CONF_ALGORITHM_TYPE]))
+    
     if CONF_OCCUPANCY in config:
         conf = config[CONF_OCCUPANCY]
         sens = await binary_sensor.new_binary_sensor(conf)
